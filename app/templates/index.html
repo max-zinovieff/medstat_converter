@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"(400|413|422|500|503|504)","swap":true,"error":true}]}'>
+  <title>Перекладывание табличек</title>
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='htmx.min.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='progress.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='uploads.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='rules.js') }}" defer></script>
+</head>
+<body>
+  <header class="page-tools">
+    <label class="theme-control" hidden>
+      Тема
+      <select id="theme">
+        <option value="dark">Тёмная</option>
+        <option value="light">Светлая</option>
+      </select>
+    </label>
+  </header>
+  <main>
+    <h1>Перекладывание табличек</h1>
+    <p>Загрузите таблицы Excel в формате .xls и скачайте готовые файлы .xlsx.</p>
+
+    <form id="convert-form" method="post" action="{{ url_for('converter.convert') }}" enctype="multipart/form-data"
+          data-progress-url="{{ url_for('converter.conversion_progress', token='TOKEN') }}"
+          hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
+          hx-target="#result" hx-indicator="#progress" hx-disabled-elt="find button[type=submit], #clear-files">
+      <label for="file">Файлы .xls</label>
+      <input id="file" name="file" type="file" accept=".xls" multiple required>
+      <small>До {{ config.MAX_UPLOAD_FILES }} файлов за раз, {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} МиБ на весь запрос.</small>
+      <small>Загрузите разделы одного или нескольких учреждений. Для каждого кода учреждения будет отдельный XLSX.</small>
+      <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
+      <details class="rules-panel" id="rules-panel" data-presets-url="{{ url_for('converter.rule_presets') }}"
+               data-default-name="{{ default_preset_name }}" hidden>
+        <summary>Настройки переноса</summary>
+        <input type="hidden" name="conversion_rules" id="conversion-rules">
+        <div class="rules-presets">
+          <label>Набор правил
+            <select id="rules-preset"></select>
+          </label>
+          <label>Название набора
+            <input id="rules-preset-name" type="text" maxlength="80" placeholder="Для сохранения настроек">
+          </label>
+          <div class="actions">
+            <button type="button" id="save-rules" disabled>Сохранить набор</button>
+            <button type="button" id="delete-rules" disabled>Удалить набор</button>
+          </div>
+        </div>
+        <label class="rules-start">Формат исходной формы
+          <select id="source-layout" disabled>
+            <option value="single">Один файл</option>
+            <option value="split">Два файла по разделам</option>
+          </select>
+        </label>
+        <label class="rules-start" id="second-section-field" hidden>Первый номер таблицы второго раздела
+          <input id="second-section-start" type="number" min="1" max="99999" required disabled>
+        </label>
+        <small>Коды перечисляйте через запятую. Для таблиц без отдельного правила пропуски заполняются нулями.</small>
+        <div id="table-rules"></div>
+        <button type="button" id="add-table-rule" disabled>Добавить таблицу</button>
+        <small id="rules-status" role="status"></small>
+      </details>
+      <div class="actions">
+        <button type="submit">Конвертировать</button>
+        <button id="clear-files" type="button" hidden>Очистить выбор</button>
+      </div>
+      <div id="progress" class="htmx-indicator">
+        <progress aria-label="Прогресс по файлам"></progress>
+        <span role="status">Отправляем файлы…</span>
+      </div>
+    </form>
+
+    <div id="result" aria-live="polite">
+      {% include "partials/result.html" %}
+    </div>
+  </main>
+  <template id="table-rule-template">
+    <fieldset class="table-rule">
+      <label>Таблица
+        <input type="number" data-field="number" min="1" max="99999" required>
+      </label>
+      <label>Исключить строки
+        <input type="text" data-field="rows" placeholder="6.2, 102">
+      </label>
+      <label>Исключить столбцы
+        <input type="text" data-field="columns" placeholder="7.2, 15.2">
+      </label>
+      <label class="keep-blank">
+        <input type="checkbox" data-field="keep_blank"> Сохранять пропуски
+      </label>
+      <button type="button" data-remove>Убрать правило</button>
+    </fieldset>
+  </template>
+  <footer class="page-footer">© Проект Максима Зиновьева</footer>
+</body>
+</html>

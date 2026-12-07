@@ -1,0 +1,32 @@
+import os
+from pathlib import Path
+from threading import BoundedSemaphore
+
+from flask import Flask
+
+
+def create_app(test_config=None) -> Flask:
+    app = Flask(__name__)
+    app.config.from_mapping(
+        MAX_CONTENT_LENGTH=100 * 1024 * 1024,
+        CONVERSION_TIMEOUT=120,
+        MAX_UPLOAD_FILES=100,
+        TEMPLATE_DIRECTORY=Path(app.root_path) / "workbook_templates",
+        RESULT_TTL=3600,
+        RESULT_DIRECTORY=Path(app.instance_path) / "downloads",
+        PRESET_DATABASE=Path(app.instance_path) / "presets" / "rules.sqlite3",
+    )
+    app.config.from_prefixed_env(prefix="XLS")
+    if test_config is not None:
+        app.config.update(test_config)
+
+    directory = Path(app.config["RESULT_DIRECTORY"]).resolve()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    app.config["RESULT_DIRECTORY"] = directory
+    app.extensions["conversion_slots"] = BoundedSemaphore(2)
+    app.extensions["conversion_progress"] = {}
+
+    from .routes import bp
+
+    app.register_blueprint(bp)
+    return app

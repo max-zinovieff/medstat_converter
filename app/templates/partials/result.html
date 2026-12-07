@@ -1,0 +1,22 @@
+{% if archive_url %}
+  <a class="archive-link" href="{{ archive_url }}">Скачать всё в ZIP</a>
+{% endif %}
+{% if error %}
+  <p class="notice error" role="alert">{{ error }}</p>
+{% endif %}
+{% if results %}
+  <ul class="results" aria-label="Результаты конвертации">
+    {% for result in results %}
+      {% if result.error %}
+        <li class="notice error"><strong>{{ result.filename }}</strong> — {{ result.error }}</li>
+      {% else %}
+        <li class="notice success">
+          <a href="{{ result.download_url }}">Скачать {{ result.download_name }}</a>
+          {% for warning in result.warnings %}
+            <p class="notice warning"><strong>Предупреждение.</strong> {{ warning }}</p>
+          {% endfor %}
+        </li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+{% endif %}

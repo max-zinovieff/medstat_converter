@@ -1,0 +1,14 @@
+name: lo_2_kremlin_medstat
+
+services:
+  converter:
+    build: .
+    init: true
+    volumes:
+      - rule_presets:/app/instance/presets
+    ports:
+      - "${XLS_BIND_ADDRESS:-127.0.0.1}:${XLS_PORT:-8000}:8000"
+    restart: unless-stopped
+
+volumes:
+  rule_presets:
