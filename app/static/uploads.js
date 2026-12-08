@@ -3,6 +3,7 @@
   const folderInput = document.querySelector("#folder");
   const folderPicker = document.querySelector("#folder-picker");
   const folderStatus = document.querySelector("#folder-status");
+  const fileCount = document.querySelector("#selected-file-count");
   const fileList = document.querySelector("#selected-files");
   const clearButton = document.querySelector("#clear-files");
   const selectedFiles = new DataTransfer();
@@ -17,6 +18,7 @@
       fileList.append(item);
     }
     input.files = selectedFiles.files;
+    fileCount.textContent = `Выбрано файлов: ${selectedFiles.files.length}`;
     fileList.hidden = clearButton.hidden = selectedFiles.files.length === 0;
   }
 
@@ -38,6 +40,7 @@
     input.value = "";
     folderStatus.textContent = "";
     folderStatus.hidden = true;
+    fileCount.textContent = "";
     fileList.replaceChildren();
     fileList.hidden = clearButton.hidden = true;
   });

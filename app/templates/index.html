@@ -40,6 +40,7 @@
       </div>
       <small>До {{ config.MAX_UPLOAD_FILES }} файлов за раз, {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} МиБ на весь запрос.</small>
       <small>Загрузите разделы одного или нескольких учреждений. Для каждого кода учреждения будет отдельный XLSX.</small>
+      <small id="selected-file-count" role="status"></small>
       <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
       <details class="rules-panel" id="rules-panel" data-presets-url="{{ url_for('converter.rule_presets') }}"
                data-default-name="{{ default_preset_name }}" hidden>
