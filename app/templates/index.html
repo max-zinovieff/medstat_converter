@@ -29,9 +29,15 @@
     <form id="convert-form" method="post" action="{{ url_for('converter.convert') }}" enctype="multipart/form-data"
           data-progress-url="{{ url_for('converter.conversion_progress', token='TOKEN') }}"
           hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
-          hx-target="#result" hx-indicator="#progress" hx-disabled-elt="find button[type=submit], #clear-files">
+          hx-target="#result" hx-indicator="#progress" hx-disabled-elt="find button[type=submit], #file, #folder, #clear-files">
       <label for="file">Файлы .xls</label>
       <input id="file" name="file" type="file" accept=".xls" multiple required>
+      <div id="folder-picker" hidden>
+        <label for="folder">Папка с файлами .xls</label>
+        <input id="folder" type="file" webkitdirectory multiple>
+        <small>Выберите общую папку со всеми разделами или добавьте папки разделов по очереди.</small>
+        <small id="folder-status" role="status" hidden></small>
+      </div>
       <small>До {{ config.MAX_UPLOAD_FILES }} файлов за раз, {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} МиБ на весь запрос.</small>
       <small>Загрузите разделы одного или нескольких учреждений. Для каждого кода учреждения будет отдельный XLSX.</small>
       <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
