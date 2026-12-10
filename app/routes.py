@@ -157,17 +157,21 @@ def convert():
     if len(uploads) > max_files:
         return render_result(400, error=f"За один запрос можно загрузить до {max_files} файлов.")
     try:
-        preset_name = request.form.get("preset_name") or DEFAULT_PRESET_NAME
+        selected_preset = request.form.get("preset_name", DEFAULT_PRESET_NAME)
+        preset_name = selected_preset or "Новый набор"
         csv_codes = None
         if request.form.get("format") == "csv":
             csv_codes = export_codes(
                 request.form.get("csv_a1", "").strip(), request.form.get("csv_a4", "").strip(), preset_name,
             )
-        stored_rules, stored_template = get_preset(
-            Path(current_app.config["PRESET_DATABASE"]),
-            preset_name,
-            include_template=not template,
-        )
+        if selected_preset:
+            stored_rules, stored_template = get_preset(
+                Path(current_app.config["PRESET_DATABASE"]),
+                selected_preset,
+                include_template=not template,
+            )
+        else:
+            stored_rules, stored_template = '{"tables":[]}', None
         if not template and stored_template is None:
             return render_result(400, error="У выбранного набора нет шаблона. Загрузите файл .xlsx.")
         rules_payload = request.form.get("conversion_rules") or stored_rules

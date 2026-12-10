@@ -46,8 +46,6 @@
   </header>
   <main class="workspace">
     <section class="conversion-panel" aria-label="Конвертация">
-      <p>Выберите набор правил и загрузите исходные файлы .xls.</p>
-
       <form id="convert-form" method="post" action="{{ url_for('converter.convert') }}" enctype="multipart/form-data"
             data-progress-url="{{ url_for('converter.conversion_progress', token='TOKEN') }}"
             hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
@@ -56,14 +54,16 @@
         <div class="preset-controls" id="preset-controls" data-presets-url="{{ url_for('converter.rule_presets') }}"
              data-default-name="{{ default_preset_name }}" hidden>
           <div class="preset-picker">
-            <label>Набор правил
-              <span class="select-field">
-                <select id="preset-select" disabled>
-                  <option>{{ default_preset_name }}</option>
-                </select>
-              </span>
-            </label>
+            <span class="select-field">
+              <select id="preset-select" aria-label="Набор правил" disabled>
+                <option>{{ default_preset_name }}</option>
+              </select>
+            </span>
             <div class="preset-actions">
+              <button type="button" class="icon-button icon-only" id="add-preset"
+                      aria-label="Добавить набор правил" title="Добавить набор правил" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
+              </button>
               <button type="button" class="icon-button icon-only" id="edit-preset-name"
                       aria-label="Изменить название набора" title="Изменить название набора"
                       aria-controls="preset-name-editor" aria-expanded="false" disabled>
@@ -85,9 +85,8 @@
               </button>
             </div>
           </div>
-          <label id="preset-name-editor" hidden>Название набора
-            <input id="preset-name" type="text" maxlength="80" autocomplete="off" aria-describedby="preset-hint">
-            <small id="preset-hint">Под новым именем набор сохранится как копия.</small>
+          <label id="preset-name-editor" hidden>Название набора правил
+            <input id="preset-name" type="text" maxlength="80" autocomplete="off">
           </label>
           <small id="rules-status" role="status"></small>
         </div>
@@ -113,12 +112,12 @@
         <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
         <input type="hidden" name="conversion_rules" id="conversion-rules">
         <div class="rules-section">
-          <button type="button" class="icon-button" id="edit-table-rules" aria-controls="rules-panel"
+          <button type="button" class="icon-button icon-only" id="edit-table-rules" aria-controls="rules-panel"
+                  aria-label="Редактировать настройки переноса" title="Редактировать настройки переноса"
                   aria-pressed="false" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a1.4 1.4 0 0 0 0-2l-1.8-1.8a1.4 1.4 0 0 0-2 0L5 15.2 4 20Z"/>
             </svg>
-            <span>Редактировать</span>
           </button>
           <details class="rules-panel" id="rules-panel">
             <summary>Настройки переноса</summary>
