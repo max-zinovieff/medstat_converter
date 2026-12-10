@@ -4,6 +4,11 @@ services:
   converter:
     build: .
     init: true
+    environment:
+      XLS_SECRET_KEY: "${XLS_SECRET_KEY:-}"
+      XLS_EDITOR_USERNAME: "${XLS_EDITOR_USERNAME:-}"
+      XLS_EDITOR_PASSWORD_HASH: "${XLS_EDITOR_PASSWORD_HASH:-}"
+      XLS_SESSION_COOKIE_SECURE: "${XLS_SESSION_COOKIE_SECURE:-false}"
     volumes:
       - rule_presets:/app/instance/presets
     ports:

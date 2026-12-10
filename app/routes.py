@@ -17,6 +17,7 @@ from flask import (
     Blueprint, abort, current_app, render_template, request, send_file, url_for,
 )
 
+from .editor import may_write
 from .services.conversion import ConversionError, ConversionTimeout, convert_xls_to_xlsx
 from .services.csv_export import export_codes, organization_code
 from .services.preview import open_preview_book, preview_sheet
@@ -39,11 +40,15 @@ def render_result(status=200, **context):
 
 @bp.get("/")
 def index():
-    return render_template("index.html", default_preset_name=DEFAULT_PRESET_NAME)
+    response = current_app.make_response(render_template("index.html", default_preset_name=DEFAULT_PRESET_NAME))
+    response.cache_control.no_store = True
+    return response
 
 
 @bp.route("/rule-presets", methods=["GET", "POST", "DELETE"])
 def rule_presets():
+    if request.method != "GET" and not may_write(request.headers.get("X-Editor-CSRF")):
+        return {"error": "Войдите в редактор, чтобы изменить набор."}, 403
     multipart = request.method == "POST" and request.mimetype == "multipart/form-data"
     if not multipart:
         request.max_content_length = 64_000
@@ -101,6 +106,8 @@ def validate_template(book):
 @bp.route("/preview/template", methods=["GET", "POST"])
 def template_preview():
     if request.method == "POST":
+        if not may_write(request.headers.get("X-Editor-CSRF")):
+            return {"error": "Войдите в редактор, чтобы загрузить шаблон."}, 403
         template = request.files.get("template")
         if not template or Path(upload_basename(template)).suffix.lower() != ".xlsx":
             return {"error": "Выберите шаблон в формате .xlsx."}, 400
@@ -151,13 +158,16 @@ def convert():
     if not uploads:
         return render_result(400, error="Выберите хотя бы один файл .xls.")
     template = request.files.get("template")
+    selected_preset = request.form.get("preset_name", DEFAULT_PRESET_NAME)
+    edited_rules = request.form.get("conversion_rules")
+    if (template or edited_rules or not selected_preset) and not may_write(request.form.get("editor_csrf")):
+        return render_result(403, error="Войдите в редактор, чтобы использовать изменённые правила или шаблон.")
     if template and Path(upload_basename(template)).suffix.lower() != ".xlsx":
         return render_result(400, error="Загрузите шаблон в формате .xlsx.")
     max_files = current_app.config["MAX_UPLOAD_FILES"]
     if len(uploads) > max_files:
         return render_result(400, error=f"За один запрос можно загрузить до {max_files} файлов.")
     try:
-        selected_preset = request.form.get("preset_name", DEFAULT_PRESET_NAME)
         preset_name = selected_preset or "Новый набор"
         csv_codes = None
         if request.form.get("format") == "csv":
@@ -174,7 +184,7 @@ def convert():
             stored_rules, stored_template = '{"tables":[]}', None
         if not template and stored_template is None:
             return render_result(400, error="У выбранного набора нет шаблона. Загрузите файл .xlsx.")
-        rules_payload = request.form.get("conversion_rules") or stored_rules
+        rules_payload = edited_rules or stored_rules
         load_rules(rules_payload)
     except ValueError as error:
         return render_result(400, error=str(error))

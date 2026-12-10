@@ -14,6 +14,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const control = document.querySelector(".theme-control");
+    if (!control) return;
     const buttons = control.querySelectorAll("[data-theme-choice]");
 
     function selectTheme(theme) {

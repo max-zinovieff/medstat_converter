@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"(400|413|422|500|503|504)","swap":true,"error":true}]}'>
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"(400|403|413|422|500|503|504)","swap":true,"error":true}]}'>
   <title>Перекладывание табличек</title>
   <script src="{{ url_for('static', filename='theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
@@ -23,6 +23,14 @@
       <small>© Проект Максима Зиновьева</small>
     </div>
     <div class="page-tools">
+      {% if editor_signed_in %}
+      <form class="editor-session" method="post" action="{{ url_for('editor.logout') }}">
+        <input type="hidden" name="editor_csrf" value="{{ editor_csrf }}">
+        <button type="submit" class="icon-button">Выйти</button>
+      </form>
+      {% elif editor_configured %}
+      <a class="icon-button" href="{{ url_for('editor.login') }}">Войти</a>
+      {% endif %}
       <div class="theme-control" role="group" aria-label="Тема оформления" hidden>
         <button class="icon-button" type="button" data-theme-choice="light" aria-label="Светлая тема" title="Светлая тема" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -51,6 +59,7 @@
             hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
             hx-target="#result" hx-indicator="#progress" hx-disabled-elt="#get-csv, #get-excel, #preset-select, #preset-name, #template, #file, #choose-files, #choose-folder, #clear-files">
         <input type="hidden" name="preset_name" id="active-preset" value="{{ default_preset_name }}">
+        <input type="hidden" name="editor_csrf" id="editor-csrf" value="{{ editor_csrf if editor_signed_in else '' }}">
         <div class="preset-controls" id="preset-controls" data-presets-url="{{ url_for('converter.rule_presets') }}"
              data-default-name="{{ default_preset_name }}" hidden>
           <div class="preset-picker">
@@ -59,7 +68,7 @@
                 <option>{{ default_preset_name }}</option>
               </select>
             </span>
-            <div class="preset-actions">
+            <div class="preset-actions" {% if not editor_signed_in %}hidden{% endif %}>
               <button type="button" class="icon-button icon-only" id="add-preset"
                       aria-label="Добавить набор правил" title="Добавить набор правил" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
@@ -114,7 +123,7 @@
         <div class="rules-section">
           <button type="button" class="icon-button icon-only" id="edit-table-rules" aria-controls="rules-panel"
                   aria-label="Редактировать настройки переноса" title="Редактировать настройки переноса"
-                  aria-pressed="false" disabled>
+                  aria-pressed="false" disabled {% if not editor_signed_in %}hidden{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a1.4 1.4 0 0 0 0-2l-1.8-1.8a1.4 1.4 0 0 0-2 0L5 15.2 4 20Z"/>
             </svg>

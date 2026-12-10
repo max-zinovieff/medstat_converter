@@ -2,6 +2,7 @@
   const panel = document.querySelector("#workbook-preview");
   const template = document.querySelector("#template");
   const activePreset = document.querySelector("#active-preset");
+  const csrf = document.querySelector("#editor-csrf").value;
   const modes = document.querySelector("#preview-modes");
   const sheets = document.querySelector("#preview-sheet");
   const status = document.querySelector("#preview-status");
@@ -110,6 +111,7 @@
       url = panel.dataset.templateUrl;
       if (template.files[0]) {
         options.method = "POST";
+        options.headers = { "X-Editor-CSRF": csrf };
         options.body = new FormData();
         options.body.append("template", template.files[0]);
       } else {

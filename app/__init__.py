@@ -1,4 +1,4 @@
-import os
+from datetime import timedelta
 from pathlib import Path
 from threading import BoundedSemaphore
 
@@ -15,6 +15,9 @@ def create_app(test_config=None) -> Flask:
         RESULT_TTL=3600,
         RESULT_DIRECTORY=Path(app.instance_path) / "downloads",
         PRESET_DATABASE=Path(app.instance_path) / "presets" / "rules.sqlite3",
+        SESSION_COOKIE_NAME="medstat_editor",
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
     )
     app.config.from_prefixed_env(prefix="XLS")
     if test_config is not None:
@@ -26,7 +29,9 @@ def create_app(test_config=None) -> Flask:
     app.extensions["conversion_slots"] = BoundedSemaphore(2)
     app.extensions["conversion_progress"] = {}
 
+    from .editor import bp as editor_bp
     from .routes import bp
 
+    app.register_blueprint(editor_bp)
     app.register_blueprint(bp)
     return app

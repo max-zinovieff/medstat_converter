@@ -2,6 +2,7 @@
   const panel = document.querySelector("#rules-panel");
   const controls = document.querySelector("#preset-controls");
   const defaultName = controls.dataset.defaultName;
+  const csrf = document.querySelector("#editor-csrf").value;
   const activePreset = document.querySelector("#active-preset");
   const template = document.querySelector("#template");
   const templateStatus = document.querySelector("#template-status");
@@ -42,9 +43,10 @@
   async function requestPresets(method, data) {
     const options = { method };
     if (data instanceof FormData) {
+      options.headers = { "X-Editor-CSRF": csrf };
       options.body = data;
     } else if (data) {
-      options.headers = { "Content-Type": "application/json" };
+      options.headers = { "Content-Type": "application/json", "X-Editor-CSRF": csrf };
       options.body = JSON.stringify(data);
     }
     const response = await fetch(controls.dataset.presetsUrl, options);
@@ -62,10 +64,11 @@
   function syncTemplate() {
     const saved = presets.get(activePreset.value)?.template_name;
     const pending = template.files[0];
-    const showPicker = !saved || replacingTemplate;
+    const showPicker = Boolean(csrf) && (!saved || replacingTemplate);
     template.dataset.saved = saved ? "true" : "";
-    replaceTemplate.hidden = showPicker;
-    templateField.hidden = templateStatus.hidden = !showPicker;
+    replaceTemplate.hidden = !csrf || showPicker;
+    templateField.hidden = !showPicker;
+    templateStatus.hidden = !showPicker && Boolean(saved);
     templateFileName.textContent = pending?.name || "Файл не выбран";
     templateFileName.title = pending?.name || "";
     resetTemplate.hidden = !replacingTemplate && !pending;
@@ -87,7 +90,7 @@
   }
 
   function updatePayload() {
-    if (addButton.disabled) return;
+    if (!csrf || addButton.disabled) return;
     const tableNumbers = new Set();
     const tables = [...editor.children].map(row => {
       const numberInput = row.querySelector('[data-field="number"]');
@@ -301,9 +304,10 @@
   requestPresets("GET")
     .then(({ presets: storedPresets }) => {
       for (const preset of storedPresets) presets.set(preset.name, preset);
-      addButton.disabled = editRules.disabled = presetSelect.disabled = addPreset.disabled = false;
+      presetSelect.disabled = false;
+      addButton.disabled = editRules.disabled = addPreset.disabled = !csrf;
       loadPreset(defaultName);
-      saveButton.disabled = false;
+      saveButton.disabled = !csrf;
     })
     .catch(error => {
       message.textContent = error.message;

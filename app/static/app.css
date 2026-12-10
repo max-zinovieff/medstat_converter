@@ -370,7 +370,7 @@ button:disabled { opacity: .7; cursor: wait; }
   align-items: end;
   gap: .85rem;
 }
-.preset-actions { display: flex; gap: .35rem; }
+.preset-actions:not([hidden]) { display: flex; gap: .35rem; }
 .select-field { position: relative; display: block; min-width: 0; }
 .select-field::after {
   position: absolute;
@@ -507,3 +507,19 @@ button:disabled { opacity: .7; cursor: wait; }
 }
 .keep-blank small { display: block; }
 #rules-status { display: block; margin-top: .4rem; }
+
+.editor-session { display: block; margin: 0; }
+.editor-login-page { display: block; padding: 2rem 1rem; }
+.editor-login { max-width: 24rem; margin: 0 auto; }
+.editor-login h1 { margin: 0 0 1rem; font-size: 1.4rem; }
+.editor-login label { display: grid; gap: .3rem; }
+.editor-login input:not([type="hidden"]) {
+  min-width: 0;
+  padding: .5rem;
+  border: 1px solid var(--input-border);
+  border-radius: .35rem;
+  color: inherit;
+  background: var(--input);
+  font: inherit;
+}
+.editor-login a { color: var(--text); }
