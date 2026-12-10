@@ -14,6 +14,16 @@
   const saveButton = document.querySelector("#save-rules");
   const addButton = document.querySelector("#add-table-rule");
   const presets = new Map();
+  const nativeFieldSizing = CSS.supports("field-sizing", "content");
+
+  function resizeCodeFields() {
+    if (nativeFieldSizing || !panel.open) return;
+    for (const field of editor.querySelectorAll("textarea")) {
+      field.style.height = "auto";
+      const borders = field.offsetHeight - field.clientHeight;
+      field.style.height = `${field.scrollHeight + borders}px`;
+    }
+  }
 
   async function requestPresets(method, data) {
     const options = { method };
@@ -88,9 +98,15 @@
     rules.tables.forEach(rule => addRow(rule));
     deleteButton.disabled = name === defaultName;
     updatePayload();
+    resizeCodeFields();
   }
 
   panel.addEventListener("input", updatePayload);
+  panel.addEventListener("toggle", resizeCodeFields);
+  window.addEventListener("resize", resizeCodeFields);
+  editor.addEventListener("input", event => {
+    if (event.target.matches("textarea")) resizeCodeFields();
+  });
   panel.addEventListener("invalid", () => { panel.open = true; }, true);
   presetSelect.addEventListener("change", () => {
     loadPreset();
@@ -103,15 +119,20 @@
     }
     addRow().querySelector('[data-field="number"]').focus();
     updatePayload();
+    resizeCodeFields();
   });
   editor.addEventListener("click", event => {
-    if (!event.target.matches("[data-remove]")) return;
-    event.target.closest("fieldset").remove();
+    const button = event.target.closest("[data-remove]");
+    if (!button) return;
+    const row = button.closest("fieldset");
+    const nextRow = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    (nextRow?.querySelector("[data-remove]") || addButton).focus();
     updatePayload();
   });
   saveButton.addEventListener("click", async () => {
     updatePayload();
-    const invalid = panel.querySelector("input:invalid");
+    const invalid = panel.querySelector("input:invalid, textarea:invalid");
     if (invalid) {
       invalid.reportValidity();
       return;

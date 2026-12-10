@@ -80,9 +80,14 @@
         <label class="rules-start" id="second-section-field" hidden>Первый номер таблицы второго раздела
           <input id="second-section-start" type="number" min="1" max="99999" required disabled>
         </label>
-        <small>Коды перечисляйте через запятую. Для таблиц без отдельного правила пропуски заполняются нулями.</small>
+        <small>Коды перечисляйте через запятую.</small>
         <div id="table-rules"></div>
-        <button type="button" id="add-table-rule" disabled>Добавить таблицу</button>
+        <button type="button" class="rule-icon-button" id="add-table-rule"
+                aria-label="Добавить таблицу" title="Добавить таблицу" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
         <small id="rules-status" role="status"></small>
       </details>
       <div class="actions">
@@ -101,19 +106,29 @@
   </main>
   <template id="table-rule-template">
     <fieldset class="table-rule">
-      <label>Таблица
+      <label class="table-number">Таблица
         <input type="number" data-field="number" min="1" max="99999" required>
       </label>
-      <label>Исключить строки
-        <input type="text" data-field="rows" placeholder="6.2, 102">
-      </label>
-      <label>Исключить столбцы
-        <input type="text" data-field="columns" placeholder="7.2, 15.2">
-      </label>
+      <button type="button" class="rule-icon-button" data-remove
+              aria-label="Удалить правило для таблицы" title="Удалить правило для таблицы">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+        </svg>
+      </button>
+      <div class="rule-exclusions">
+        <label>Исключить строки
+          <textarea data-field="rows" rows="2" placeholder="6.2, 102" spellcheck="false"></textarea>
+        </label>
+        <label>Исключить столбцы
+          <textarea data-field="columns" rows="2" placeholder="7.2, 15.2" spellcheck="false"></textarea>
+        </label>
+      </div>
       <label class="keep-blank">
-        <input type="checkbox" data-field="keep_blank"> Сохранять пропуски
+        <input type="checkbox" data-field="keep_blank">
+        <span>Оставлять пустые ячейки пустыми
+          <small>Без галочки в пустые ячейки записывается 0.</small>
+        </span>
       </label>
-      <button type="button" data-remove>Убрать правило</button>
     </fieldset>
   </template>
   <footer class="page-footer">© Проект Максима Зиновьева</footer>
