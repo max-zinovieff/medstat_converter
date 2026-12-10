@@ -8,6 +8,7 @@ from flask import Flask
 def create_app(test_config=None) -> Flask:
     app = Flask(__name__)
     app.config.from_mapping(
+        APP_VERSION=Path(app.root_path, "VERSION").read_text(encoding="utf-8").strip(),
         MAX_CONTENT_LENGTH=100 * 1024 * 1024,
         CONVERSION_TIMEOUT=120,
         MAX_UPLOAD_FILES=100,

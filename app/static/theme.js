@@ -13,16 +13,28 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    const select = document.getElementById("theme");
-    select.value = root.dataset.theme || "dark";
-    select.closest("label").hidden = false;
-    select.addEventListener("change", () => {
-      root.dataset.theme = select.value;
-      try {
-        localStorage.setItem(key, select.value);
-      } catch {
-        // Переключение сохраняется на текущей странице, даже без хранилища.
+    const control = document.querySelector(".theme-control");
+    const buttons = control.querySelectorAll("[data-theme-choice]");
+
+    function selectTheme(theme) {
+      root.dataset.theme = theme;
+      for (const button of buttons) {
+        button.setAttribute("aria-pressed", String(button.dataset.themeChoice === theme));
       }
-    });
+    }
+
+    selectTheme(root.dataset.theme || "dark");
+    control.hidden = false;
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        const theme = button.dataset.themeChoice;
+        selectTheme(theme);
+        try {
+          localStorage.setItem(key, theme);
+        } catch {
+          // Переключение сохраняется на текущей странице, даже без хранилища.
+        }
+      });
+    }
   });
 })();
