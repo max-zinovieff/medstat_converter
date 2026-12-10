@@ -127,7 +127,7 @@
 
   function setRulesEditing(editing) {
     editingRules = editing;
-    editRules.textContent = editing ? "Готово" : "Редактировать";
+    editRules.querySelector("span").textContent = editing ? "Готово" : "Редактировать";
     editRules.setAttribute("aria-pressed", String(editing));
     addButton.hidden = rulesHint.hidden = !editing;
     for (const button of editor.querySelectorAll("[data-remove]")) button.hidden = !editing;
