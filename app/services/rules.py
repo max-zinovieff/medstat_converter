@@ -14,8 +14,6 @@ def initial_rules_payload() -> str:
 
 @dataclass(frozen=True)
 class ConversionRules:
-    # None означает, что форма целиком содержится в одном файле.
-    second_section_start: int | None
     rows_to_remove: dict[int, set[str]]
     columns_to_remove: dict[int, set[Decimal]]
     keep_blank_tables: set[int]
@@ -31,14 +29,9 @@ def load_rules(payload: str | None = None) -> ConversionRules:
         data = json.loads(payload)
     except (ValueError, RecursionError) as error:
         raise ValueError("Не удалось прочитать настройки конвертации.") from error
-    if not isinstance(data, dict) or set(data) != {"second_section_start", "tables"}:
+    # Старые сохранённые наборы ещё могут содержать границу второго раздела.
+    if not isinstance(data, dict) or set(data) - {"second_section_start"} != {"tables"}:
         raise ValueError("Неверный формат настроек конвертации.")
-
-    second_section_start = data["second_section_start"]
-    if second_section_start is not None and (
-        type(second_section_start) is not int or not 1 <= second_section_start <= 99999
-    ):
-        raise ValueError("Начало второго раздела должно быть целым числом от 1 до 99999.")
 
     tables = data["tables"]
     if not isinstance(tables, list) or len(tables) > 100:
@@ -70,4 +63,4 @@ def load_rules(payload: str | None = None) -> ConversionRules:
                 raise ValueError(f"Таблица {number}. Проверьте коды {label}.")
         rows_to_remove[number] = set(table["rows"])
         columns_to_remove[number] = {Decimal(code) for code in table["columns"]}
-    return ConversionRules(second_section_start, rows_to_remove, columns_to_remove, keep_blank_tables)
+    return ConversionRules(rows_to_remove, columns_to_remove, keep_blank_tables)

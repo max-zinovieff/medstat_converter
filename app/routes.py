@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -6,6 +7,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from uuid import uuid4
@@ -16,13 +18,13 @@ from flask import (
 )
 
 from .services.conversion import ConversionError, ConversionTimeout, convert_xls_to_xlsx
-from .services.presets import DEFAULT_PRESET_NAME, get_default_preset, manage_presets
+from .services.csv_export import export_codes, organization_code
+from .services.preview import open_preview_book, preview_sheet
+from .services.presets import DEFAULT_PRESET_NAME, get_preset, manage_presets
 from .services.rules import load_rules
 
 bp = Blueprint("converter", __name__)
-XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 TOKEN_PATTERN = re.compile(r"[0-9a-f]{32}")
-ORGANIZATION_CODE = re.compile(r"^[0-9]{2}(?:-[0-9]{2}){3}(?![0-9-])")
 
 
 def render_result(status=200, **context):
@@ -42,11 +44,32 @@ def index():
 
 @bp.route("/rule-presets", methods=["GET", "POST", "DELETE"])
 def rule_presets():
-    request.max_content_length = 64_000
-    data = request.get_json(silent=True) if request.method != "GET" else None
+    multipart = request.method == "POST" and request.mimetype == "multipart/form-data"
+    if not multipart:
+        request.max_content_length = 64_000
     database = Path(current_app.config["PRESET_DATABASE"])
     try:
-        presets = manage_presets(database, request.method, data)
+        template = None
+        if multipart:
+            rules_data = request.form.get("rules", "")
+            load_rules(rules_data)
+            data = {
+                "name": request.form.get("name"),
+                "rules": current_app.json.loads(rules_data),
+                "source_name": request.form.get("source_name"),
+            }
+            upload = request.files.get("template")
+            if upload:
+                filename = upload_basename(upload)
+                with open_preview_book(upload.stream) as book:
+                    validate_template(book)
+                upload.stream.seek(0)
+                template = (filename, upload.read())
+                if Path(filename).suffix.lower() != ".xlsx":
+                    raise ValueError("Выберите шаблон в формате .xlsx.")
+        else:
+            data = request.get_json(silent=True) if request.method != "GET" else None
+        presets = manage_presets(database, request.method, data, template)
     except (ValueError, RecursionError) as error:
         return {"error": str(error)}, 400
     except (OSError, sqlite3.Error):
@@ -55,6 +78,51 @@ def rule_presets():
     response = current_app.json.response({"presets": presets} if request.method == "GET" else {})
     response.cache_control.no_store = True
     return response
+
+
+def preview_response(source):
+    row = max(1, request.args.get("row", 1, type=int))
+    try:
+        data = preview_sheet(source, request.args.get("sheet"), row)
+    except ValueError as error:
+        data = {"error": str(error)}
+    response = current_app.json.response(data)
+    if "error" in data:
+        response.status_code = 422
+    response.cache_control.no_store = True
+    return response
+
+
+def validate_template(book):
+    if not any(re.fullmatch(r"[0-9]+", sheet.title.strip()) for sheet in book.worksheets):
+        raise ValueError("В шаблоне нет листов с числовыми именами.")
+
+
+@bp.route("/preview/template", methods=["GET", "POST"])
+def template_preview():
+    if request.method == "POST":
+        template = request.files.get("template")
+        if not template or Path(upload_basename(template)).suffix.lower() != ".xlsx":
+            return {"error": "Выберите шаблон в формате .xlsx."}, 400
+        return preview_response(template.stream)
+    try:
+        _, workbook = get_preset(
+            Path(current_app.config["PRESET_DATABASE"]),
+            request.args.get("preset", DEFAULT_PRESET_NAME),
+        )
+    except ValueError as error:
+        return {"error": str(error)}, 404
+    except (OSError, sqlite3.Error):
+        current_app.logger.exception("Could not read preset template")
+        return {"error": "Не удалось загрузить шаблон набора."}, 503
+    if workbook is None:
+        return {"error": "У этого набора нет шаблона."}, 404
+    return preview_response(BytesIO(workbook))
+
+
+@bp.get("/preview/result/<token>")
+def result_preview(token):
+    return preview_response(find_download(token))
 
 
 @bp.app_errorhandler(413)
@@ -82,13 +150,27 @@ def convert():
     uploads = [upload for upload in request.files.getlist("file") if upload.filename]
     if not uploads:
         return render_result(400, error="Выберите хотя бы один файл .xls.")
+    template = request.files.get("template")
+    if template and Path(upload_basename(template)).suffix.lower() != ".xlsx":
+        return render_result(400, error="Загрузите шаблон в формате .xlsx.")
     max_files = current_app.config["MAX_UPLOAD_FILES"]
     if len(uploads) > max_files:
         return render_result(400, error=f"За один запрос можно загрузить до {max_files} файлов.")
     try:
-        rules_payload = request.form.get("conversion_rules") or get_default_preset(
-            Path(current_app.config["PRESET_DATABASE"])
+        preset_name = request.form.get("preset_name") or DEFAULT_PRESET_NAME
+        csv_codes = None
+        if request.form.get("format") == "csv":
+            csv_codes = export_codes(
+                request.form.get("csv_a1", "").strip(), request.form.get("csv_a4", "").strip(), preset_name,
+            )
+        stored_rules, stored_template = get_preset(
+            Path(current_app.config["PRESET_DATABASE"]),
+            preset_name,
+            include_template=not template,
         )
+        if not template and stored_template is None:
+            return render_result(400, error="У выбранного набора нет шаблона. Загрузите файл .xlsx.")
+        rules_payload = request.form.get("conversion_rules") or stored_rules
         load_rules(rules_payload)
     except ValueError as error:
         return render_result(400, error=str(error))
@@ -107,7 +189,21 @@ def convert():
     progress = {"completed": 0, "total": len(uploads)}
     tracked = TOKEN_PATTERN.fullmatch(token) and batches.setdefault(token, progress) is progress
     try:
-        return convert_batch(uploads, progress, rules_payload)
+        with TemporaryDirectory() as temporary:
+            template_path = Path(temporary) / "template.xlsx"
+            if template:
+                template.save(template_path)
+            else:
+                template_path.write_bytes(stored_template)
+            try:
+                with open_preview_book(template_path) as book:
+                    validate_template(book)
+            except ValueError as error:
+                return render_result(422, error=str(error))
+            return convert_batch(uploads, template_path, progress, rules_payload, csv_codes, preset_name)
+    except OSError:
+        current_app.logger.exception("Could not save uploaded template")
+        return render_result(500, error="Не удалось сохранить загруженный шаблон.")
     finally:
         if tracked:
             batches.pop(token, None)
@@ -124,14 +220,8 @@ def conversion_progress(token):
     return response
 
 
-def convert_batch(uploads, progress, rules_payload):
+def convert_batch(uploads, template, progress, rules_payload, csv_codes, preset_name):
     directory = current_app.config["RESULT_DIRECTORY"]
-    templates = [
-        path for path in Path(current_app.config["TEMPLATE_DIRECTORY"]).glob("*.xlsx")
-        if path.is_file() and not path.name.startswith("~$")
-    ]
-    if len(templates) != 1:
-        return render_result(500, error="Для конвертации требуется один шаблон .xlsx.")
     try:
         remove_expired_results(directory)
     except OSError:
@@ -142,25 +232,64 @@ def convert_batch(uploads, progress, rules_payload):
     deadline = time.monotonic() + current_app.config["CONVERSION_TIMEOUT"]
     groups = {}
     for upload in uploads:
-        # Разделы одной организации могут называться немного по-разному.
-        # Если кода нет, объединяем только файлы с одинаковым базовым именем.
         stem = Path(upload_basename(upload)).stem
-        normalized_stem = unicodedata.normalize("NFC", stem).strip().casefold()
-        code = ORGANIZATION_CODE.match(normalized_stem)
-        group_key = ("code", code.group()) if code else ("name", normalized_stem)
+        group_key = unicodedata.normalize("NFC", stem).strip().casefold()
         groups.setdefault(group_key, []).append(upload)
 
     outcomes = []
     for group in groups.values():
         completed_after_group = progress["completed"] + len(group)
-        outcomes.append(convert_uploads(group, directory, deadline, templates[0], progress, rules_payload))
+        outcomes.append(convert_uploads(group, directory, deadline, template, progress, rules_payload))
         progress["completed"] = completed_after_group
 
     status = outcomes[0][0] if len(outcomes) == 1 else 200
     results = [result for _, result in outcomes]
     tokens = [result["token"] for result in results if "token" in result]
-    archive_url = url_for(".download_archive", token=tokens) if len(tokens) > 1 else None
-    return render_result(status, results=results, archive_url=archive_url)
+    archive_url = url_for(".download_archive", token=tokens) if tokens and csv_codes is None else None
+    csv_url = csv_error = None
+    if csv_codes:
+        if len(tokens) != len(results):
+            csv_error = "Общий CSV доступен, когда обработаны все группы файлов."
+        else:
+            try:
+                csv_url = export_batch_csv(results, template, directory, deadline, csv_codes)
+            except ValueError as error:
+                csv_error = str(error)
+            except (OSError, subprocess.SubprocessError):
+                current_app.logger.exception("Could not export batch CSV")
+                csv_error = "Не удалось сформировать общий CSV."
+    return render_result(
+        status, results=results, archive_url=archive_url, csv_url=csv_url, csv_error=csv_error,
+        result_preset_name=preset_name,
+    )
+
+
+def export_batch_csv(results, template, directory, deadline, csv_codes):
+    a1, a4 = csv_codes
+    books = [
+        (organization_code(result["group_name"]), str(find_download(result["token"])))
+        for result in results
+    ]
+    token = uuid4().hex
+    with TemporaryDirectory(prefix=".publish-", dir=directory) as staging:
+        work = Path(staging)
+        manifest = work / "csv.json"
+        manifest.write_text(json.dumps({"a1": a1, "a4": a4, "books": books}), encoding="utf-8")
+        ready = work / token
+        ready.mkdir()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("Лимит времени на формирование общего CSV исчерпан.")
+        process = subprocess.run(
+            [sys.executable, "-m", f"{__package__}.services.csv_export",
+             template, ready / "results.csv", manifest],
+            capture_output=True, text=True, timeout=remaining,
+        )
+        if process.returncode == 2:
+            raise ValueError(process.stdout.strip())
+        process.check_returncode()
+        ready.rename(directory / token)
+    return url_for(".download_csv", token=token)
 
 
 def upload_basename(upload) -> str:
@@ -227,13 +356,13 @@ def convert_uploads(uploads, directory: Path, deadline: float, template: Path, p
 
     return 200, {
         "token": token,
-        "download_url": url_for(".download", token=token),
-        "download_name": download_name,
+        "preview_url": url_for(".result_preview", token=token),
+        "group_name": Path(filenames[0]).stem,
         "warnings": process.stdout.splitlines(),
     }
 
 
-def find_download(token: str) -> Path:
+def find_download(token: str, extension: str = ".xlsx") -> Path:
     if not TOKEN_PATTERN.fullmatch(token):
         abort(404)
     directory = current_app.config["RESULT_DIRECTORY"] / token
@@ -241,19 +370,12 @@ def find_download(token: str) -> Path:
         if expired(directory):
             shutil.rmtree(directory, ignore_errors=True)
             abort(404)
-        return next(directory.iterdir())
+        return next(path for path in directory.iterdir() if path.suffix == extension)
     except (FileNotFoundError, StopIteration):
         abort(404)
-    response.cache_control.no_store = True
-    return response
-
-
-@bp.get("/downloads/<token>")
-def download(token):
-    try:
-        response = send_file(find_download(token), as_attachment=True, mimetype=XLSX_MIME)
-    except FileNotFoundError:
-        abort(404)
+@bp.get("/downloads/csv/<token>")
+def download_csv(token):
+    response = send_file(find_download(token, ".csv"), as_attachment=True, mimetype="text/csv")
     response.cache_control.no_store = True
     return response
 

@@ -12,7 +12,6 @@ def create_app(test_config=None) -> Flask:
         MAX_CONTENT_LENGTH=100 * 1024 * 1024,
         CONVERSION_TIMEOUT=120,
         MAX_UPLOAD_FILES=100,
-        TEMPLATE_DIRECTORY=Path(app.root_path) / "workbook_templates",
         RESULT_TTL=3600,
         RESULT_DIRECTORY=Path(app.instance_path) / "downloads",
         PRESET_DATABASE=Path(app.instance_path) / "presets" / "rules.sqlite3",

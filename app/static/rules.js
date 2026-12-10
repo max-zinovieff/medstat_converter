@@ -1,20 +1,32 @@
 {
   const panel = document.querySelector("#rules-panel");
-  const defaultName = panel.dataset.defaultName;
+  const controls = document.querySelector("#preset-controls");
+  const defaultName = controls.dataset.defaultName;
+  const activePreset = document.querySelector("#active-preset");
+  const template = document.querySelector("#template");
+  const templateStatus = document.querySelector("#template-status");
+  const templateFileName = document.querySelector("#template-file-name");
+  const templateField = document.querySelector("#template-field");
+  const replaceTemplate = document.querySelector("#replace-template");
+  const resetTemplate = document.querySelector("#reset-template");
+  const saveTemplate = document.querySelector("#save-template");
   const editor = document.querySelector("#table-rules");
   const rowTemplate = document.querySelector("#table-rule-template");
-  const sectionStart = document.querySelector("#second-section-start");
-  const sectionField = document.querySelector("#second-section-field");
-  const sourceLayout = document.querySelector("#source-layout");
   const payload = document.querySelector("#conversion-rules");
-  const presetSelect = document.querySelector("#rules-preset");
-  const presetName = document.querySelector("#rules-preset-name");
+  const presetSelect = document.querySelector("#preset-select");
+  const editName = document.querySelector("#edit-preset-name");
+  const nameEditor = document.querySelector("#preset-name-editor");
+  const presetName = document.querySelector("#preset-name");
   const deleteButton = document.querySelector("#delete-rules");
   const message = document.querySelector("#rules-status");
   const saveButton = document.querySelector("#save-rules");
   const addButton = document.querySelector("#add-table-rule");
+  const editRules = document.querySelector("#edit-table-rules");
+  const rulesHint = document.querySelector("#rules-edit-hint");
   const presets = new Map();
   const nativeFieldSizing = CSS.supports("field-sizing", "content");
+  let replacingTemplate = false;
+  let editingRules = false;
 
   function resizeCodeFields() {
     if (nativeFieldSizing || !panel.open) return;
@@ -27,23 +39,36 @@
 
   async function requestPresets(method, data) {
     const options = { method };
-    if (data) {
+    if (data instanceof FormData) {
+      options.body = data;
+    } else if (data) {
       options.headers = { "Content-Type": "application/json" };
       options.body = JSON.stringify(data);
     }
-    const response = await fetch(panel.dataset.presetsUrl, options);
+    const response = await fetch(controls.dataset.presetsUrl, options);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "Не удалось выполнить операцию с набором.");
     return result;
   }
 
-  function refreshPresets(selected) {
-    presetSelect.replaceChildren(new Option(defaultName, defaultName));
-    for (const name of presets.keys()) {
-      if (name !== defaultName) presetSelect.add(new Option(name, name));
-    }
-    presetSelect.value = presets.has(selected) ? selected : defaultName;
-    deleteButton.disabled = presetSelect.value === defaultName;
+  function refreshPresets() {
+    presetSelect.replaceChildren(...[...presets.keys()].map(name => new Option(name, name)));
+  }
+
+  function syncTemplate() {
+    const saved = presets.get(activePreset.value)?.template_name;
+    const pending = template.files[0];
+    const showPicker = !saved || replacingTemplate;
+    template.dataset.saved = saved ? "true" : "";
+    replaceTemplate.hidden = showPicker;
+    templateField.hidden = templateStatus.hidden = !showPicker;
+    templateFileName.textContent = pending?.name || "Файл не выбран";
+    templateFileName.title = pending?.name || "";
+    resetTemplate.hidden = !replacingTemplate && !pending;
+    saveTemplate.hidden = !pending;
+    templateStatus.textContent = pending
+      ? `Новый шаблон для набора «${activePreset.value}».`
+      : saved ? `Текущий файл: ${saved}` : `У набора «${activePreset.value}» пока нет шаблона.`;
   }
 
   function addRow(rule = { number: "", rows: [], columns: [], keep_blank: false }) {
@@ -57,10 +82,7 @@
   }
 
   function updatePayload() {
-    if (sourceLayout.disabled) return;
-    const isSplit = sourceLayout.value === "split";
-    sectionField.hidden = !isSplit;
-    sectionStart.disabled = !isSplit;
+    if (addButton.disabled) return;
     const tableNumbers = new Set();
     const tables = [...editor.children].map(row => {
       const numberInput = row.querySelector('[data-field="number"]');
@@ -82,37 +104,103 @@
       if (row.querySelector('[data-field="keep_blank"]').checked) rule.keep_blank = true;
       return rule;
     });
-    // null означает один файл. Пустой номер в режиме двух файлов остаётся ошибкой.
-    const secondSectionStart = isSplit ? (sectionStart.value ? sectionStart.valueAsNumber : "") : null;
-    payload.value = JSON.stringify({ second_section_start: secondSectionStart, tables });
+    payload.value = JSON.stringify({ tables });
   }
 
-  function loadPreset() {
-    const name = presetSelect.value;
-    const rules = presets.get(name);
-    if (!rules) return;
-    sourceLayout.value = rules.second_section_start === null ? "single" : "split";
-    sectionStart.value = rules.second_section_start ?? "";
-    presetName.value = name;
+  function loadPreset(name) {
+    const preset = presets.get(name);
+    if (!preset) return;
+    activePreset.value = name;
+    presetSelect.value = name;
+    setNameEditing(false);
+    replacingTemplate = false;
+    template.value = "";
+    syncTemplate();
+    template.dispatchEvent(new Event("change"));
     editor.replaceChildren();
-    rules.tables.forEach(rule => addRow(rule));
+    preset.rules.tables.forEach(rule => addRow(rule));
+    setRulesEditing(false);
     deleteButton.disabled = name === defaultName;
     updatePayload();
     resizeCodeFields();
   }
 
+  function setRulesEditing(editing) {
+    editingRules = editing;
+    editRules.textContent = editing ? "Готово" : "Редактировать";
+    editRules.setAttribute("aria-pressed", String(editing));
+    addButton.hidden = rulesHint.hidden = !editing;
+    for (const button of editor.querySelectorAll("[data-remove]")) button.hidden = !editing;
+    for (const field of editor.querySelectorAll("input, textarea")) {
+      if (field.type === "checkbox") field.disabled = !editing;
+      else field.readOnly = !editing;
+    }
+  }
+
+  function validateTableFields() {
+    updatePayload();
+    const invalid = editor.querySelector("input:invalid, textarea:invalid");
+    if (!invalid) return true;
+    panel.open = true;
+    invalid.reportValidity();
+    return false;
+  }
+
+  function setNameEditing(editing) {
+    nameEditor.hidden = !editing;
+    editName.setAttribute("aria-expanded", String(editing));
+    if (!editing) presetName.value = activePreset.value;
+  }
+
   panel.addEventListener("input", updatePayload);
   panel.addEventListener("toggle", resizeCodeFields);
+  panel.addEventListener("invalid", () => { panel.open = true; }, true);
   window.addEventListener("resize", resizeCodeFields);
   editor.addEventListener("input", event => {
     if (event.target.matches("textarea")) resizeCodeFields();
   });
-  panel.addEventListener("invalid", () => { panel.open = true; }, true);
   presetSelect.addEventListener("change", () => {
-    loadPreset();
+    loadPreset(presetSelect.value);
     message.textContent = "";
   });
+  editName.addEventListener("click", () => {
+    const editing = nameEditor.hidden;
+    setNameEditing(editing);
+    if (editing) {
+      presetName.focus();
+      presetName.select();
+    }
+  });
+  presetName.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      setNameEditing(false);
+      editName.focus();
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      saveButton.click();
+    }
+  });
+  template.addEventListener("change", syncTemplate);
+  replaceTemplate.addEventListener("click", () => {
+    replacingTemplate = true;
+    syncTemplate();
+    template.focus();
+  });
+  resetTemplate.addEventListener("click", () => {
+    replacingTemplate = false;
+    template.value = "";
+    template.dispatchEvent(new Event("change"));
+    (replaceTemplate.hidden ? template : replaceTemplate).focus();
+  });
+  saveTemplate.addEventListener("click", () => saveButton.click());
+  editRules.addEventListener("click", () => {
+    if (editingRules && !validateTableFields()) return;
+    if (!editingRules) panel.open = true;
+    setRulesEditing(!editingRules);
+  });
   addButton.addEventListener("click", () => {
+    if (!editingRules) return;
     if (editor.children.length >= 100) {
       message.textContent = "Можно настроить максимум 100 таблиц.";
       return;
@@ -123,7 +211,7 @@
   });
   editor.addEventListener("click", event => {
     const button = event.target.closest("[data-remove]");
-    if (!button) return;
+    if (!editingRules || !button) return;
     const row = button.closest("fieldset");
     const nextRow = row.nextElementSibling || row.previousElementSibling;
     row.remove();
@@ -131,12 +219,7 @@
     updatePayload();
   });
   saveButton.addEventListener("click", async () => {
-    updatePayload();
-    const invalid = panel.querySelector("input:invalid, textarea:invalid");
-    if (invalid) {
-      invalid.reportValidity();
-      return;
-    }
+    if (!validateTableFields()) return;
     if (payload.value.length > 16000) {
       message.textContent = "Набор настроек слишком большой.";
       return;
@@ -149,48 +232,63 @@
       presetName.focus();
       return;
     }
-    if (presets.has(name) && (presetSelect.value !== name || name === defaultName) &&
+    if (presets.has(name) && (activePreset.value !== name || name === defaultName) &&
         !window.confirm(`Заменить набор «${name}»?`)) return;
 
-    const rules = JSON.parse(payload.value);
-    saveButton.disabled = true;
+    const file = template.files[0];
+    const source = presets.get(activePreset.value);
+    const data = new FormData();
+    data.set("name", name);
+    data.set("rules", payload.value);
+    data.set("source_name", activePreset.value);
+    if (file) data.set("template", file);
+    saveTemplate.disabled = resetTemplate.disabled = true;
+    saveButton.disabled = deleteButton.disabled = presetSelect.disabled = editName.disabled = presetName.disabled = template.disabled = true;
     try {
-      await requestPresets("POST", { name, rules });
-      presets.set(name, rules);
-      refreshPresets(name);
+      await requestPresets("POST", data);
+      presets.set(name, {
+        name,
+        rules: JSON.parse(data.get("rules")),
+        template_name: file?.name || presets.get(name)?.template_name || source?.template_name,
+      });
+      refreshPresets();
+      loadPreset(name);
       message.textContent = "Набор сохранён на сервере.";
     } catch (error) {
       message.textContent = error.message;
     } finally {
-      saveButton.disabled = false;
+      saveTemplate.disabled = resetTemplate.disabled = false;
+      saveButton.disabled = presetSelect.disabled = editName.disabled = presetName.disabled = template.disabled = false;
+      deleteButton.disabled = activePreset.value === defaultName;
     }
   });
   deleteButton.addEventListener("click", async () => {
-    const name = presetSelect.value;
+    const name = activePreset.value;
     if (!name || name === defaultName || !window.confirm(`Удалить набор «${name}»?`)) return;
     deleteButton.disabled = true;
     try {
       await requestPresets("DELETE", { name });
       presets.delete(name);
-      refreshPresets(defaultName);
-      loadPreset();
+      refreshPresets();
+      loadPreset(defaultName);
       message.textContent = "Набор удалён.";
     } catch (error) {
       message.textContent = error.message;
-      deleteButton.disabled = presetSelect.value === defaultName;
+      deleteButton.disabled = activePreset.value === defaultName;
     }
   });
 
-  refreshPresets(defaultName);
-  panel.hidden = false;
+  controls.hidden = false;
   requestPresets("GET")
     .then(({ presets: storedPresets }) => {
-      for (const { name, rules } of storedPresets) presets.set(name, rules);
-      refreshPresets(defaultName);
-      sourceLayout.disabled = false;
-      addButton.disabled = false;
-      loadPreset();
+      for (const preset of storedPresets) presets.set(preset.name, preset);
+      refreshPresets();
+      addButton.disabled = editRules.disabled = presetSelect.disabled = editName.disabled = false;
+      loadPreset(defaultName);
       saveButton.disabled = false;
     })
-    .catch(error => { message.textContent = error.message; });
+    .catch(error => {
+      message.textContent = error.message;
+      templateStatus.textContent = "Не удалось получить сведения о шаблоне.";
+    });
 }

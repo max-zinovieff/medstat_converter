@@ -16,8 +16,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 from .rules import ConversionRules, load_rules
 
 
-# Поиск таблиц в книге ЛМС. Метка вида (1000) занимает отдельную
-# ячейку. Таблицы с номерами от 3000 относятся ко второму разделу.
+# Метка вида (1000) занимает отдельную ячейку исходной книги.
 TABLE_MARKER = re.compile(r"\(\s*([0-9]+)\s*\)")
 DEFAULT_RULES = load_rules()
 
@@ -73,7 +72,7 @@ def extract_table(sheet_values: pd.DataFrame, first_row: int, first_column: int)
     return candidate.iloc[:row_count, :column_count]
 
 
-def read_tables(source: Path, *, skip_7000: bool = False) -> dict[int, pd.DataFrame]:
+def read_tables(source: Path, wanted_numbers: set[int]) -> dict[int, pd.DataFrame]:
     """Собирает таблицы из всех подходящих листов исходного XLSX.
 
     Ключ словаря — номер таблицы, значение — блок с шапкой и нумерацией.
@@ -86,9 +85,7 @@ def read_tables(source: Path, *, skip_7000: bool = False) -> dict[int, pd.DataFr
     with pd.ExcelFile(source, engine="openpyxl", engine_kwargs={"data_only": True}) as source_file:
         for sheet_name in source_file.sheet_names:
             table_numbers = set(get_sheet_table_numbers(sheet_name))
-            if skip_7000:
-                table_numbers.discard(7000)
-            if not table_numbers:
+            if not table_numbers.intersection(wanted_numbers):
                 continue
 
             # header=None оставляет шапку частью таблицы. dtype=object
@@ -105,6 +102,8 @@ def read_tables(source: Path, *, skip_7000: bool = False) -> dict[int, pd.DataFr
                         markers.append((row_index, column_index, int(marker.group(1))))
 
             for marker_row, marker_column, table_number in markers:
+                if table_number not in wanted_numbers:
+                    continue
                 if table_number in tables:
                     raise ValueError(f"В исходной книге найдено несколько таблиц ({table_number}).")
 
@@ -145,8 +144,6 @@ def read_tables(source: Path, *, skip_7000: bool = False) -> dict[int, pd.DataFr
                     raise ValueError(f"На листе «{sheet_name}» под меткой ({table_number}) нет данных.")
                 tables[table_number] = table
 
-    if not tables:
-        raise ValueError("В исходной книге не найдено ни одной таблицы с номером в скобках.")
     return tables
 
 
@@ -229,7 +226,7 @@ def prepare_table(
     return report_table, warnings
 
 
-def get_template_sheets(workbook, source_numbers: set[int]) -> dict[int, str]:
+def get_template_sheets(workbook) -> dict[int, str]:
     """Сверяет найденные номера с числовыми именами листов шаблона."""
     template_sheets = {}
     for sheet_name in workbook.sheetnames:
@@ -243,11 +240,6 @@ def get_template_sheets(workbook, source_numbers: set[int]) -> dict[int, str]:
 
     if not template_sheets:
         raise ValueError("В шаблоне нет листов с числовыми именами.")
-
-    extra_numbers = source_numbers - template_sheets.keys()
-    if extra_numbers:
-        numbers = ", ".join(map(str, sorted(extra_numbers)))
-        raise ValueError(f"В шаблоне нет листов для таблиц: {numbers}.")
 
     return template_sheets
 
@@ -383,27 +375,22 @@ def fill_template(
     """
     template_workbook = load_workbook(template)
     try:
-        # Форма 7000 из второго раздела переносится, если у неё есть лист назначения.
-        skip_7000 = not any(
-            re.fullmatch(r"0*7000", name.strip()) for name in template_workbook.sheetnames
-        )
+        template_sheets = get_template_sheets(template_workbook)
+        wanted_numbers = set(template_sheets)
         source_tables = {}
         for source_path in (source, *additional_sources):
-            tables = read_tables(source_path, skip_7000=skip_7000)
+            tables = read_tables(source_path, wanted_numbers)
             repeated_numbers = sorted(source_tables.keys() & tables.keys())
             if repeated_numbers:
                 numbers = ", ".join(map(str, repeated_numbers))
                 raise ValueError(f"В загруженных файлах повторяются таблицы: {numbers}.")
             source_tables.update(tables)
 
-        # Сверяем все номера до записи. Заполняем листы в порядке шаблона.
-        template_sheets = get_template_sheets(template_workbook, set(source_tables))
+        if not source_tables:
+            raise ValueError("В исходных файлах не найдены таблицы из выбранного шаблона.")
+
         missing_numbers = template_sheets.keys() - source_tables.keys()
         warnings = []
-        if rules.second_section_start is not None:
-            second_section = {number for number in template_sheets if number >= rules.second_section_start}
-            if second_section and second_section <= missing_numbers:
-                warnings.append("В загруженных файлах не найден раздел 2.")
         if missing_numbers:
             numbers = ", ".join(map(str, sorted(missing_numbers)))
             warnings.append(f"В исходных файлах отсутствуют таблицы: {numbers}. Эти листы не заполнены.")

@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import tempfile
 from contextlib import closing
+from hashlib import sha256
 
 
 SNAPSHOT = """
@@ -33,10 +34,21 @@ def read_presets(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as database:
         if database.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
             raise RuntimeError(f"Повреждена база SQLite: {path}")
-        return {
+        rules = {
             name: json.loads(rules)
             for name, rules in database.execute("SELECT name, rules FROM rule_presets")
         }
+        templates = {}
+        if database.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'preset_templates'"
+        ).fetchone():
+            templates = {
+                name: (filename, sha256(workbook).digest())
+                for name, filename, workbook in database.execute(
+                    "SELECT preset_name, filename, workbook FROM preset_templates"
+                )
+            }
+        return rules, templates
 
 
 def back_up(directory):

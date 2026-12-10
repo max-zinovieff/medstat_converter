@@ -11,108 +11,196 @@
   <script src="{{ url_for('static', filename='progress.js') }}" defer></script>
   <script src="{{ url_for('static', filename='uploads.js') }}" defer></script>
   <script src="{{ url_for('static', filename='rules.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='preview.js') }}" defer></script>
 </head>
 <body>
-  <header class="page-tools">
-    <span class="app-version" title="Версия приложения">v{{ config.APP_VERSION }}</span>
-    <div class="theme-control" role="group" aria-label="Тема оформления" hidden>
-      <button class="tool-button" type="button" data-theme-choice="light" aria-label="Светлая тема" title="Светлая тема" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"/>
-          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/>
-        </svg>
-      </button>
-      <button class="tool-button" type="button" data-theme-choice="dark" aria-label="Тёмная тема" title="Тёмная тема" aria-pressed="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
-          <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"/>
-        </svg>
-      </button>
-    </div>
-    <a class="tool-button" href="https://github.com/max-zinovieff/medstat_converter" target="_blank" rel="noopener">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M12 .75a11.25 11.25 0 0 0-3.56 21.92c.56.1.77-.25.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1.01 1.72 2.64 1.22 3.28.94.1-.73.39-1.22.71-1.5-2.5-.29-5.13-1.25-5.13-5.56 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.1 1.15a10.8 10.8 0 0 1 5.64 0c2.15-1.46 3.1-1.15 3.1-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.32-2.64 5.27-5.15 5.55.4.35.76 1.03.76 2.08v3.1c0 .3.21.65.78.54A11.25 11.25 0 0 0 12 .75Z"/>
-      </svg>
-      GitHub
-    </a>
-  </header>
-  <main>
-    <h1>Перекладывание табличек</h1>
-    <p>Загрузите таблицы Excel в формате .xls и скачайте готовые файлы .xlsx.</p>
-
-    <form id="convert-form" method="post" action="{{ url_for('converter.convert') }}" enctype="multipart/form-data"
-          data-progress-url="{{ url_for('converter.conversion_progress', token='TOKEN') }}"
-          hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
-          hx-target="#result" hx-indicator="#progress" hx-disabled-elt="find button[type=submit], #file, #folder, #clear-files">
-      <label for="file">Файлы .xls</label>
-      <input id="file" name="file" type="file" accept=".xls" multiple required>
-      <div id="folder-picker" hidden>
-        <label for="folder">Папка с файлами .xls</label>
-        <input id="folder" type="file" webkitdirectory multiple>
-        <small>Выберите общую папку со всеми разделами или добавьте папки разделов по очереди.</small>
-        <small id="folder-status" role="status" hidden></small>
+  <header class="page-header">
+    <div class="page-brand">
+      <div class="page-brand-title">
+        <h1>Перекладывание табличек</h1>
+        <span class="app-version" title="Версия приложения">v{{ config.APP_VERSION }}</span>
       </div>
-      <small>До {{ config.MAX_UPLOAD_FILES }} файлов за раз, {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} МиБ на весь запрос.</small>
-      <small>Загрузите разделы одного или нескольких учреждений. Для каждого кода учреждения будет отдельный XLSX.</small>
-      <small id="selected-file-count" role="status"></small>
-      <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
-      <details class="rules-panel" id="rules-panel" data-presets-url="{{ url_for('converter.rule_presets') }}"
-               data-default-name="{{ default_preset_name }}" hidden>
-        <summary>Настройки переноса</summary>
-        <input type="hidden" name="conversion_rules" id="conversion-rules">
-        <div class="rules-presets">
-          <label>Набор правил
-            <select id="rules-preset"></select>
-          </label>
-          <label>Название набора
-            <input id="rules-preset-name" type="text" maxlength="80" placeholder="Для сохранения настроек">
-          </label>
-          <div class="actions">
-            <button type="button" id="save-rules" disabled>Сохранить набор</button>
-            <button type="button" id="delete-rules" disabled>Удалить набор</button>
-          </div>
-        </div>
-        <label class="rules-start">Формат исходной формы
-          <select id="source-layout" disabled>
-            <option value="single">Один файл</option>
-            <option value="split">Два файла по разделам</option>
-          </select>
-        </label>
-        <label class="rules-start" id="second-section-field" hidden>Первый номер таблицы второго раздела
-          <input id="second-section-start" type="number" min="1" max="99999" required disabled>
-        </label>
-        <small>Коды перечисляйте через запятую.</small>
-        <div id="table-rules"></div>
-        <button type="button" class="rule-icon-button" id="add-table-rule"
-                aria-label="Добавить таблицу" title="Добавить таблицу" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14"/>
+      <small>© Проект Максима Зиновьева</small>
+    </div>
+    <div class="page-tools">
+      <div class="theme-control" role="group" aria-label="Тема оформления" hidden>
+        <button class="icon-button" type="button" data-theme-choice="light" aria-label="Светлая тема" title="Светлая тема" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.28 5.28l1.42 1.42m10.6 10.6 1.42 1.42m0-13.44L17.3 6.7M6.7 17.3l-1.42 1.42"/>
           </svg>
         </button>
-        <small id="rules-status" role="status"></small>
-      </details>
-      <div class="actions">
-        <button type="submit">Конвертировать</button>
-        <button id="clear-files" type="button" hidden>Очистить выбор</button>
+        <button class="icon-button" type="button" data-theme-choice="dark" aria-label="Тёмная тема" title="Тёмная тема" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.5 13.15a8.6 8.6 0 0 1-9.65-9.65 8.6 8.6 0 1 0 9.65 9.65Z"/>
+          </svg>
+        </button>
       </div>
-      <div id="progress" class="htmx-indicator">
-        <progress aria-label="Прогресс по файлам"></progress>
-        <span role="status">Отправляем файлы…</span>
-      </div>
-    </form>
-
-    <div id="result" aria-live="polite">
-      {% include "partials/result.html" %}
+      <a class="icon-button" aria-label="GitHub" title="GitHub" href="https://github.com/max-zinovieff/medstat_converter" target="_blank" rel="noopener">
+        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 .75a11.25 11.25 0 0 0-3.56 21.92c.56.1.77-.25.77-.54v-2.1c-3.13.68-3.79-1.33-3.79-1.33-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1.01 1.72 2.64 1.22 3.28.94.1-.73.39-1.22.71-1.5-2.5-.29-5.13-1.25-5.13-5.56 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.1 1.15a10.8 10.8 0 0 1 5.64 0c2.15-1.46 3.1-1.15 3.1-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.32-2.64 5.27-5.15 5.55.4.35.76 1.03.76 2.08v3.1c0 .3.21.65.78.54A11.25 11.25 0 0 0 12 .75Z"/>
+        </svg>
+        <span class="github-label">GitHub</span>
+      </a>
     </div>
+  </header>
+  <main class="workspace">
+    <section class="conversion-panel" aria-label="Конвертация">
+      <p>Выберите набор правил и загрузите исходные файлы .xls.</p>
+
+      <form id="convert-form" method="post" action="{{ url_for('converter.convert') }}" enctype="multipart/form-data"
+            data-progress-url="{{ url_for('converter.conversion_progress', token='TOKEN') }}"
+            hx-post="{{ url_for('converter.convert') }}" hx-encoding="multipart/form-data"
+            hx-target="#result" hx-indicator="#progress" hx-disabled-elt="#get-csv, #get-excel, #preset-select, #preset-name, #template, #file, #choose-files, #choose-folder, #clear-files">
+        <input type="hidden" name="preset_name" id="active-preset" value="{{ default_preset_name }}">
+        <div class="preset-controls" id="preset-controls" data-presets-url="{{ url_for('converter.rule_presets') }}"
+             data-default-name="{{ default_preset_name }}" hidden>
+          <div class="preset-picker">
+            <label>Набор правил
+              <span class="select-field">
+                <select id="preset-select" disabled>
+                  <option>{{ default_preset_name }}</option>
+                </select>
+              </span>
+            </label>
+            <div class="preset-actions">
+              <button type="button" class="icon-button icon-only" id="edit-preset-name"
+                      aria-label="Изменить название набора" title="Изменить название набора"
+                      aria-controls="preset-name-editor" aria-expanded="false" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a1.4 1.4 0 0 0 0-2l-1.8-1.8a1.4 1.4 0 0 0-2 0L5 15.2 4 20Z"/>
+                </svg>
+              </button>
+              <button type="button" class="icon-button icon-only" id="save-rules"
+                      aria-label="Сохранить набор" title="Сохранить набор" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5.5 4h11L20 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4ZM8 4v5h7V4M8 20v-6h8v6"/>
+                </svg>
+              </button>
+              <button type="button" class="icon-button icon-only" id="delete-rules" data-danger
+                      aria-label="Удалить набор" title="Удалить набор" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4.5 7h15M9 7V4.5h6V7m3 0-.8 11.6a1.5 1.5 0 0 1-1.5 1.4H8.3a1.5 1.5 0 0 1-1.5-1.4L6 7m4 4v5m4-5v5"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <label id="preset-name-editor" hidden>Название набора
+            <input id="preset-name" type="text" maxlength="80" autocomplete="off" aria-describedby="preset-hint">
+            <small id="preset-hint">Под новым именем набор сохранится как копия.</small>
+          </label>
+          <small id="rules-status" role="status"></small>
+        </div>
+        <input id="file" name="file" type="file" accept=".xls" aria-label="Файлы .xls" multiple required>
+        <div class="upload-picker" id="upload-picker" hidden>
+          <button type="button" class="icon-button" id="choose-files">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M13.5 3.5H6a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5V9.5l-6-6Zm0 0v6h6M9 15h6m-3-3v6"/>
+            </svg>
+            Добавить файлы .xls
+          </button>
+          <button type="button" class="icon-button" id="choose-folder">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4.5 6h5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V7A1 1 0 0 1 4.5 6ZM9 13.5h6m-3-3v6"/>
+            </svg>
+            Добавить папки
+          </button>
+          <input id="file-picker" type="file" accept=".xls" multiple hidden>
+          <input id="folder-picker" type="file" webkitdirectory multiple hidden>
+        </div>
+        <small>До {{ config.MAX_UPLOAD_FILES }} файлов и {{ config.MAX_CONTENT_LENGTH // (1024 * 1024) }} МиБ за раз. Одноимённые файлы объединяются в одну книгу.</small>
+        <small id="selected-file-count" role="status"></small>
+        <ul id="selected-files" aria-label="Выбранные файлы" hidden></ul>
+        <input type="hidden" name="conversion_rules" id="conversion-rules">
+        <div class="rules-section">
+          <button type="button" class="icon-button" id="edit-table-rules" aria-controls="rules-panel"
+                  aria-pressed="false" disabled>Редактировать</button>
+          <details class="rules-panel" id="rules-panel">
+            <summary>Настройки переноса</summary>
+            <div class="rules-content">
+              <small id="rules-edit-hint" hidden>Коды перечисляйте через запятую.</small>
+              <div id="table-rules"></div>
+              <button type="button" class="icon-button icon-only" id="add-table-rule"
+                      aria-label="Добавить таблицу" title="Добавить таблицу" disabled hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5.5v13M5.5 12h13"/>
+                </svg>
+              </button>
+              <div class="csv-fields">
+                <label>Код CSV A1
+                  <input name="csv_a1" type="text" inputmode="numeric" maxlength="2" value="25">
+                </label>
+                <label>Код формы CSV A4
+                  <input name="csv_a4" type="text" inputmode="numeric" maxlength="5" placeholder="Из названия набора">
+                </label>
+              </div>
+            </div>
+          </details>
+        </div>
+        <div class="actions">
+          <button type="submit" id="get-csv" name="format" value="csv">Получить CSV</button>
+          <button type="submit" id="get-excel" name="format" value="xlsx">Получить Excel</button>
+          <button id="clear-files" type="button" hidden>Очистить выбор</button>
+        </div>
+        <div id="progress" class="htmx-indicator">
+          <progress aria-label="Прогресс по файлам"></progress>
+          <span role="status">Отправляем файлы…</span>
+        </div>
+      </form>
+
+      <div id="result" aria-live="polite">
+        {% include "partials/result.html" %}
+      </div>
+    </section>
+    <section class="preview-panel" id="workbook-preview" aria-label="Предпросмотр книги"
+             data-template-url="{{ url_for('converter.template_preview') }}">
+      <div class="preview-selectors">
+        <div class="template-controls">
+          <button type="button" class="icon-button template-replace" id="replace-template" aria-controls="template-field" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m14.5 5.5 4 4M4 20l4.8-1 11-11a1.4 1.4 0 0 0 0-2l-1.8-1.8a1.4 1.4 0 0 0-2 0L5 15.2 4 20Z"/>
+            </svg>
+            Заменить шаблон
+          </button>
+          <div class="template-field" id="template-field" hidden>
+            <label class="template-upload">
+              <input id="template" name="template" type="file" accept=".xlsx" form="convert-form"
+                     aria-label="Выбрать шаблон .xlsx" aria-describedby="template-status">
+              <span class="template-upload-action" aria-hidden="true">Выбрать .xlsx</span>
+              <span class="template-upload-name" id="template-file-name" aria-hidden="true">Файл не выбран</span>
+            </label>
+            <button type="button" class="icon-button icon-only" id="reset-template"
+                    aria-label="Отменить выбор шаблона" title="Отменить выбор шаблона" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg>
+            </button>
+            <button type="button" class="icon-button" id="save-template" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5.5 4h11L20 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4ZM8 4v5h7V4M8 20v-6h8v6"/>
+              </svg>
+              Сохранить
+            </button>
+          </div>
+        </div>
+        <span class="select-field">
+          <select id="preview-sheet" aria-label="Лист Excel"></select>
+        </span>
+      </div>
+      <small id="template-status" role="status">Загружаем сведения о шаблоне…</small>
+      <div class="preview-modes" id="preview-modes" role="group" aria-label="Шаблон и результаты" hidden></div>
+      <div class="preview-grid" id="preview-grid" tabindex="0" role="region" aria-label="Ячейки листа" hidden></div>
+      <p class="preview-status" id="preview-status" role="status"></p>
+      <button type="button" class="preview-retry" id="preview-retry" hidden>Повторить загрузку</button>
+    </section>
   </main>
   <template id="table-rule-template">
     <fieldset class="table-rule">
       <label class="table-number">Таблица
         <input type="number" data-field="number" min="1" max="99999" required>
       </label>
-      <button type="button" class="rule-icon-button" data-remove
+      <button type="button" class="icon-button icon-only" data-remove
               aria-label="Удалить правило для таблицы" title="Удалить правило для таблицы">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.5 7h15M9 7V4.5h6V7m3 0-.8 11.6a1.5 1.5 0 0 1-1.5 1.4H8.3a1.5 1.5 0 0 1-1.5-1.4L6 7m4 4v5m4-5v5"/>
         </svg>
       </button>
       <div class="rule-exclusions">
@@ -131,6 +219,5 @@
       </label>
     </fieldset>
   </template>
-  <footer class="page-footer">© Проект Максима Зиновьева</footer>
 </body>
 </html>
